@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Case Study 01 — Multi-Tenant Design System</title>
+<style>
+/* =========================================================
+   GRAYSCALE HI-FI DESIGN TOKENS  (v0 — color/brand comes later)
+   Swap --brand-* variables in the branding phase.
+   ========================================================= */
+:root{
+  /* Cool-tinted grayscale ramp (temperature in the darks) */
+  --ink-900:#0B0F14;   /* near-black, cool */
+  --ink-800:#10151B;
+  --ink-700:#1B242D;
+  --ink-600:#2B3742;
+  --ink-500:#48586A;
+  --ink-400:#6B7A8C;
+  --ink-300:#94A2B2;
+  --ink-200:#C2CBD6;
+  --ink-100:#E1E6EC;
+  --paper-50:#F5F7FA;
+  --paper-0:#FBFCFD;
+  --white:#FFFFFF;
+
+  /* Placeholder accent = a graphite that becomes the brand color later */
+  --accent:#2B3742;
+  --accent-soft:#48586A;
+
+  /* Typography. --font-display is a placeholder for the premium display font (branding phase). */
+  --font-display:"Georgia","Times New Roman",serif; /* temp editorial display; will swap to a premium sans/serif */
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","JetBrains Mono","Roboto Mono",Menlo,monospace;
+
+  /* Spacing rhythm (8pt) */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px;
+  --s-6:32px; --s-7:48px; --s-8:64px; --s-9:96px; --s-10:128px;
+
+  --maxw:1200px;      /* container */
+  --contentw:940px;   /* content < container = breathing room */
+  --radius:10px;
+  --line:1px solid var(--ink-100);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-sans);
+  color:var(--ink-800);
+  background:var(--paper-50);
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  font-size:17px;
+}
+img{max-width:100%;display:block}
+a{color:inherit}
+
+/* ---------- Layout helpers ---------- */
+.container{max-width:var(--maxw);margin:0 auto;padding:0 var(--s-5)}
+.content{max-width:var(--contentw);margin:0 auto}
+section{padding:var(--s-9) 0}
+.section-eyebrow{
+  font-family:var(--font-mono);
+  font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-500);margin-bottom:var(--s-4);
+}
+h1,h2,h3{line-height:1.12;letter-spacing:-.01em;color:var(--ink-900);text-wrap:balance}
+h2{font-size:clamp(28px,4vw,40px);font-weight:700;margin-bottom:var(--s-5)}
+h3{font-size:22px;font-weight:650;margin-bottom:var(--s-3)}
+p{margin-bottom:var(--s-4);max-width:68ch;text-wrap:pretty}
+.lede{font-size:20px;color:var(--ink-600);max-width:60ch}
+strong{font-weight:650;color:var(--ink-900)}
+
+/* ---------- Top nav ---------- */
+.nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(245,247,250,.82);backdrop-filter:saturate(160%) blur(12px);
+  border-bottom:var(--line);
+}
+.nav-inner{max-width:var(--maxw);margin:0 auto;padding:var(--s-3) var(--s-5);
+  display:flex;align-items:center;justify-content:space-between;gap:var(--s-4)}
+.nav-brand{font-family:var(--font-mono);font-size:13px;font-weight:600;letter-spacing:.02em}
+.nav-links{display:flex;gap:var(--s-5);list-style:none;font-size:13.5px}
+.nav-links a{text-decoration:none;color:var(--ink-400);transition:color .15s}
+.nav-links a:hover{color:var(--ink-900)}
+.nav-badge{font-family:var(--font-mono);font-size:11px;color:var(--ink-400);
+  border:1px solid var(--ink-200);border-radius:100px;padding:3px 10px}
+@media(max-width:860px){.nav-links{display:none}}
+
+/* ---------- Hero ---------- */
+.hero{background:var(--ink-900);color:var(--ink-100);padding:var(--s-10) 0 var(--s-9)}
+.hero .section-eyebrow{color:var(--ink-300)}
+.hero h1{
+  color:var(--white);font-weight:700;
+  font-size:clamp(38px,6.4vw,72px);letter-spacing:-.02em;line-height:1.04;
+  max-width:16ch;margin-bottom:var(--s-5);
+}
+.hero h1 .thin{font-weight:300;color:var(--ink-200)}
+.hero-deck{font-size:20px;color:var(--ink-200);max-width:56ch;margin-bottom:var(--s-7)}
+.stat-row{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--s-4);
+  border-top:1px solid var(--ink-700);padding-top:var(--s-6)}
+.stat .val{font-family:var(--font-mono);font-size:clamp(24px,3vw,34px);font-weight:600;color:var(--white);letter-spacing:-.02em}
+.stat .lab{font-size:13px;color:var(--ink-300);margin-top:var(--s-2);line-height:1.35}
+@media(max-width:860px){.stat-row{grid-template-columns:repeat(2,1fr);gap:var(--s-5)}}
+
+/* ---------- Bento (varied-size grid, replaces the flat scoreboard) ---------- */
+.bento{display:grid;gap:var(--s-3)}
+.bento .cell{border:1px solid var(--ink-100);border-radius:14px;padding:var(--s-5);background:var(--white);
+  display:flex;flex-direction:column;justify-content:flex-end;gap:var(--s-2);min-height:132px}
+.bento .cell .val{font-family:var(--font-mono);font-size:clamp(22px,2.3vw,30px);font-weight:600;color:var(--ink-900);letter-spacing:-.01em;line-height:1}
+.bento .cell .lab{font-size:13.5px;color:var(--ink-500);line-height:1.4}
+.bento .cell-eyebrow{font-family:var(--font-mono);font-size:11px;color:var(--ink-400);text-transform:uppercase;letter-spacing:.1em;margin-bottom:auto}
+.bento .feature-stat{display:flex;flex-direction:column;gap:3px;margin-top:var(--s-3)}
+.bento .feature .from{font-family:var(--font-mono);font-size:14px;color:var(--ink-400)}
+.bento .feature .val{font-size:clamp(30px,4vw,50px)}
+.bento .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s-3)}
+.bento .chips span{font-family:var(--font-mono);font-size:11px;color:var(--ink-400);border:1px solid var(--ink-200);border-radius:6px;padding:2px 7px}
+.bento.on-dark .cell{background:rgba(255,255,255,.02);border-color:var(--ink-700)}
+.bento.on-dark .cell .val{color:var(--white)}
+.bento.on-dark .cell .lab{color:var(--ink-300)}
+.bento.on-dark .feature{background:rgba(255,255,255,.045);border-color:var(--ink-600)}
+.bento.on-dark .chips span{color:var(--ink-300);border-color:var(--ink-700)}
+.hero-bento{grid-template-columns:repeat(4,1fr)}
+.hero-bento .feature{grid-column:span 2;grid-row:span 2}
+.impact-bento{grid-template-columns:repeat(4,1fr)}
+.impact-bento .feature{grid-column:span 2;background:var(--ink-900);border-color:var(--ink-900)}
+.impact-bento .feature .val{color:var(--white)}
+.impact-bento .feature .lab{color:var(--ink-300)}
+@media(max-width:860px){
+  .hero-bento{grid-template-columns:repeat(2,1fr)}
+  .hero-bento .feature{grid-column:span 2;grid-row:span 1}
+  .impact-bento{grid-template-columns:repeat(2,1fr)}
+  .impact-bento .feature{grid-column:span 2}
+}
+@media(max-width:520px){
+  .hero-bento,.impact-bento{grid-template-columns:1fr}
+  .hero-bento .feature,.impact-bento .feature{grid-column:span 1}
+}
+
+/* ---------- Placeholder frames (for screens / GIFs / diagrams) ---------- */
+.ph{
+  position:relative;border:1.5px dashed var(--ink-200);border-radius:var(--radius);
+  background:
+    repeating-linear-gradient(135deg,transparent,transparent 11px,rgba(107,122,140,.05) 11px,rgba(107,122,140,.05) 22px),
+    var(--paper-0);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;color:var(--ink-400);padding:var(--s-6);gap:var(--s-2);min-height:220px;
+}
+.ph .tag{position:absolute;top:10px;left:10px;font-family:var(--font-mono);font-size:11px;
+  color:var(--ink-400);background:var(--paper-50);border:1px solid var(--ink-100);border-radius:6px;padding:2px 8px}
+.ph .ph-title{font-family:var(--font-mono);font-size:13px;color:var(--ink-500);font-weight:600}
+.ph .ph-note{font-size:13px;max-width:46ch}
+.ph .ph-dims{font-family:var(--font-mono);font-size:11px;color:var(--ink-300)}
+.ph.wide{min-height:340px}
+.ph.tall{min-height:420px}
+.ph.ratio-16-9{aspect-ratio:16/9;min-height:0}
+.ph.dark{background:
+    repeating-linear-gradient(135deg,transparent,transparent 11px,rgba(255,255,255,.03) 11px,rgba(255,255,255,.03) 22px),
+    var(--ink-800);border-color:var(--ink-600);color:var(--ink-300)}
+.ph.dark .ph-title{color:var(--ink-200)}
+.ph.dark .tag{background:var(--ink-900);border-color:var(--ink-700);color:var(--ink-300)}
+
+/* ---------- Diagram wells (agent SVG drops in) ---------- */
+.diagram{border:var(--line);border-radius:var(--radius);background:var(--white);padding:var(--s-6);margin:var(--s-6) 0}
+.diagram svg{width:100%;height:auto}
+
+/* ---------- Overview metadata ---------- */
+.overview-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:var(--s-8);align-items:start}
+.meta{list-style:none;border-top:var(--line)}
+.meta li{display:grid;grid-template-columns:130px 1fr;gap:var(--s-4);
+  padding:var(--s-4) 0;border-bottom:var(--line);font-size:15px}
+.meta .k{font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-400)}
+.meta .v{color:var(--ink-800)}
+@media(max-width:820px){.overview-grid{grid-template-columns:1fr;gap:var(--s-6)}}
+
+/* ---------- Two-column ownership ---------- */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-6)}
+.split .card{background:var(--white);border:var(--line);border-radius:var(--radius);padding:var(--s-6)}
+.split .card .card-kicker{display:inline-block;font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;
+  color:var(--ink-500);border:1px solid var(--ink-200);border-radius:6px;padding:3px 9px;margin-bottom:var(--s-4)}
+.split .card h3{font-size:20px}
+.split ul{list-style:none;margin-top:var(--s-3)}
+.split li{padding:var(--s-3) 0;border-top:var(--line);font-size:15px;display:flex;gap:var(--s-3)}
+.split li::before{content:"";flex:0 0 6px;height:6px;margin-top:9px;background:var(--accent);border-radius:2px}
+@media(max-width:820px){.split{grid-template-columns:1fr}}
+
+/* ---------- Process timeline ---------- */
+.versions{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s-5);margin-top:var(--s-6)}
+.ver{background:var(--white);border:var(--line);border-radius:var(--radius);padding:var(--s-5);position:relative}
+.ver .vn{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--accent)}
+.ver h3{font-size:17px;margin:var(--s-3) 0 var(--s-2)}
+.ver p{font-size:14px;color:var(--ink-500);margin:0}
+.ver .rev{position:absolute;top:-10px;left:var(--s-5);width:20px;height:20px;border-radius:50%;
+  background:var(--ink-900);color:var(--white);font-family:var(--font-mono);font-size:11px;
+  display:flex;align-items:center;justify-content:center}
+@media(max-width:820px){.versions{grid-template-columns:repeat(2,1fr)}}
+
+/* ---------- Feature band (engine, centerpiece) ---------- */
+.band{background:var(--ink-900);color:var(--ink-100)}
+.band h2{color:var(--white)}
+.band .section-eyebrow{color:var(--ink-300)}
+.band p{color:var(--ink-200)}
+.pullquote{font-family:var(--font-sans);font-weight:600;font-size:clamp(24px,3.6vw,34px);line-height:1.24;
+  letter-spacing:-.02em;color:var(--white);margin:var(--s-8) 0;max-width:24ch;text-wrap:balance}
+.band .diagram{background:var(--ink-800);border-color:var(--ink-700)}
+
+/* ---------- Governance flow ---------- */
+.flow{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-5);counter-reset:step}
+.flow .step{flex:1;min-width:150px;background:var(--white);border:var(--line);border-radius:var(--radius);
+  padding:var(--s-5) var(--s-4);position:relative}
+.flow .step::before{counter-increment:step;content:counter(step);font-family:var(--font-mono);
+  font-size:12px;color:var(--white);background:var(--ink-900);width:22px;height:22px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;margin-bottom:var(--s-3)}
+.flow .step h4{font-size:14.5px;margin-bottom:2px}
+.flow .step span{font-size:12.5px;color:var(--ink-400);font-family:var(--font-mono)}
+
+/* ---------- Impact metrics ---------- */
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s-5)}
+.metric{background:var(--white);border:var(--line);border-radius:var(--radius);padding:var(--s-6)}
+.metric .big{font-family:var(--font-mono);font-size:clamp(30px,4vw,44px);font-weight:650;color:var(--ink-900);letter-spacing:-.02em;line-height:1}
+.metric .desc{margin-top:var(--s-3);font-size:14.5px;color:var(--ink-500)}
+@media(max-width:820px){.metrics{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.metrics{grid-template-columns:1fr}}
+
+/* ---------- Reflection ---------- */
+.reflection{background:var(--ink-900);color:var(--ink-200)}
+.reflection h2{color:var(--white)}
+.reflection .section-eyebrow{color:var(--ink-300)}
+.reflection .kicker-line{font-family:var(--font-sans);font-weight:600;
+  font-size:clamp(28px,4.4vw,44px);letter-spacing:-.02em;color:var(--white);line-height:1.15;margin-top:var(--s-6);max-width:18ch;text-wrap:balance}
+
+/* ---------- Callout / annotation ---------- */
+.callout{background:var(--white);border:var(--line);
+  border-radius:10px;padding:var(--s-5) var(--s-6);margin:var(--s-5) 0;font-size:16px;color:var(--ink-700)}
+.callout .clabel{font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-400);display:block;margin-bottom:var(--s-2)}
+
+/* ---------- Footer ---------- */
+.foot{background:var(--ink-900);color:var(--ink-400);padding:var(--s-7) 0;font-size:13px;font-family:var(--font-mono)}
+.foot .container{display:flex;justify-content:space-between;flex-wrap:wrap;gap:var(--s-4)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-5)}
+@media(max-width:820px){.grid-2{grid-template-columns:1fr}}
+.mt-6{margin-top:var(--s-6)}.mt-4{margin-top:var(--s-4)}
+figcaption{font-size:13px;color:var(--ink-400);font-family:var(--font-mono);margin-top:var(--s-3)}
+</style>
+</head>
+<body>
+
+<!-- ================= NAV ================= -->
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="nav-brand">◆ DESIGN SYSTEM / CASE 01</div>
+    <ul class="nav-links">
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#role">Role</a></li>
+      <li><a href="#problem">Problem</a></li>
+      <li><a href="#process">Process</a></li>
+      <li><a href="#engine">Theming Engine</a></li>
+      <li><a href="#governance">Governance</a></li>
+      <li><a href="#impact">Impact</a></li>
+    </ul>
+    <span class="nav-badge">GRAYSCALE v0</span>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero" id="hero">
+  <div class="container content">
+    <div class="section-eyebrow">Multi-tenant design system · Fintech / Payments</div>
+    <h1>From one button to <span class="thin">a theming platform.</span></h1>
+    <p class="hero-deck">A multi-tenant design system for India's largest payment gateway. Founded solo, grown into a governed platform that skins one component set across 20 to 25 bank brands and five platforms, and cut brand swaps from days to minutes.</p>
+
+    <!-- Silent teaser video loop drops in here -->
+    <div class="ph ratio-16-9 dark" style="margin-bottom:var(--s-7)">
+      <span class="tag">VIDEO · 0:60</span>
+      <span class="ph-title">1-minute teaser loop (muted autoplay)</span>
+      <span class="ph-note">Trailer cut of the case study. Script locked, Bala records screen capture + voiceover.</span>
+      <span class="ph-dims">1920 × 1080 · MP4 loop</span>
+    </div>
+
+    <div class="bento on-dark hero-bento">
+      <div class="cell feature">
+        <span class="cell-eyebrow">The headline win</span>
+        <div class="feature-stat">
+          <div class="from">from 2 to 3 days</div>
+          <div class="val">to under 10 min</div>
+        </div>
+        <div class="lab">Time to theme a new bank brand, after I built the color-mapping algorithm.</div>
+      </div>
+      <div class="cell"><div class="val">9 / 10</div><div class="lab">Products migrated to the system</div></div>
+      <div class="cell"><div class="val">3,000+</div><div class="lab">Components in the library</div></div>
+      <div class="cell"><div class="val">20 to 25</div><div class="lab">Bank brands themed</div></div>
+      <div class="cell platforms">
+        <div class="val">5</div>
+        <div class="lab">Platforms, one source of truth</div>
+        <div class="chips"><span>Android</span><span>iOS</span><span>PWA</span><span>Web</span><span>Flutter</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ================= OVERVIEW ================= -->
+<section id="overview">
+  <div class="container">
+    <div class="overview-grid">
+      <div>
+        <div class="section-eyebrow">Overview</div>
+        <h2>One system, every builder on the platform.</h2>
+        <p class="lede">BillDesk is India's largest payment gateway. Its builder platform served internal teams, bank partners and third-party vendors, all shipping product on top of it. I built the design system that gave every one of them a single, consistent, fast way to ship.</p>
+        <p>What began as a lone designer setting a button, a type scale and a spacing rhythm became a governed platform with a principal team, a contribution model and a productized theming engine.</p>
+      </div>
+      <ul class="meta">
+        <li><span class="k">Company</span><span class="v">Hatio (design + product arm for BillDesk)</span></li>
+        <li><span class="k">Role</span><span class="v">Head of Product Design, Design System lead</span></li>
+        <li><span class="k">Timeframe</span><span class="v">Multi-year, founder to principal</span></li>
+        <li><span class="k">Platforms</span><span class="v">Android, iOS, PWA, Web, Flutter</span></li>
+        <li><span class="k">Team</span><span class="v">1 → 6 designers + 2 developers + PM</span></li>
+        <li><span class="k">Stack</span><span class="v">Figma + Storybook</span></li>
+        <li><span class="k">My focus</span><span class="v">Architecture, governance, and hands-on build of complex components</span></li>
+      </ul>
+    </div>
+
+    <!-- Hero system-at-a-glance image -->
+    <div class="ph wide mt-6">
+      <span class="tag">FIG 01 · hero</span>
+      <span class="ph-title">System at a glance</span>
+      <span class="ph-note">Signature shot: the component wall or the brand grid (same screen, many bank skins). The single image that says "this is a real system."</span>
+      <span class="ph-dims">≈ 2400 × 1200</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROLE & OWNERSHIP ================= -->
+<section id="role" style="background:var(--paper-0);border-top:var(--line);border-bottom:var(--line)">
+  <div class="container">
+    <div class="section-eyebrow">Role &amp; ownership</div>
+    <h2>I built with my hands and governed the whole.</h2>
+    <p class="lede mt-4" style="margin-bottom:var(--s-6)">Two registers, held at once: the individual contributor who shipped the hardest components, and the gatekeeper who set the quality bar so everyone else could ship faster.</p>
+    <div class="split">
+      <div class="card">
+        <span class="card-kicker">IC</span>
+        <h3>What I owned, hands on</h3>
+        <ul>
+          <li>Built and maintained the token and variable architecture</li>
+          <li>Designed the complex components, large organisms and page-level blocks myself</li>
+          <li>Set version-history and dev-ready handoff standards</li>
+          <li>Built the color-mapping algorithm with a developer</li>
+          <li>Tested components before they entered the library</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="card-kicker">GOVERN</span>
+        <h3>What I governed</h3>
+        <ul>
+          <li>QC on every component: naming, spacing, reusability, before publish</li>
+          <li>Approved new components and variables, decided deprecations and transitions</li>
+          <li>Set all standards and mentored designers and developers alike</li>
+          <li>Enforced the "used in 2+ projects before it enters the library" maturity rule</li>
+          <li>Ran the beta and usability pipeline, SUS and SEQ, before release</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <span class="clabel">In one line</span>
+      Gatekeeper of a high quality bar, while PMs and stakeholders shipped faster than ever.
+    </div>
+  </div>
+</section>
+
+<!-- ================= PROBLEM ================= -->
+<section id="problem">
+  <div class="container content">
+    <div class="section-eyebrow">The problem</div>
+    <h2>A design system that lives only in design just relocates the chaos.</h2>
+    <p class="lede" style="margin-bottom:var(--s-6)">I learned this the hard way on an earlier crypto exchange product. Design had a system. Development did not. Colors drifted, parity broke, and QA paid for it every sprint.</p>
+    <div class="grid-2">
+      <p>So when I moved to the builder platform, I found the same disease at a larger scale. The screens were bare and unstructured, built by developers with no UX, no spacing discipline, and no shared source of truth. Internal tools looked like a dated web app.</p>
+      <p>The platform served three audiences at once: BillDesk's own teams, external bank teams, and third-party vendors. Every one of them was rebuilding the same tables, forms and login flows from scratch, in slightly different ways. Inconsistency was not a cosmetic problem. In payments, it reads as risk.</p>
+    </div>
+    <!-- Before / after -->
+    <div class="ph wide mt-6">
+      <span class="tag">FIG 02 · before / after</span>
+      <span class="ph-title">The old bare screen vs the systemized screen</span>
+      <span class="ph-note">Side by side. Left: an original unstyled Builders screen. Right: the same surface rebuilt on the system. Anonymize any bank marks.</span>
+      <span class="ph-dims">2 × (1200 × 900)</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PROCESS ================= -->
+<section id="process" style="background:var(--paper-0);border-top:var(--line);border-bottom:var(--line)">
+  <div class="container">
+    <div class="section-eyebrow">Process · four versions</div>
+    <h2>The system matured in four deliberate releases.</h2>
+    <p class="lede mt-4">Not one big launch. A living system that grew a layer at a time, each version unlocking the next.</p>
+    <div class="versions">
+      <div class="ver"><span class="rev">1</span><span class="vn">V1</span><h3>Foundations + core</h3><p>Button, type, spacing, rhythm and the first component library. Built solo.</p></div>
+      <div class="ver"><span class="rev">2</span><span class="vn">V2</span><h3>Variables + tokens</h3><p>Token migration and variable architecture. Dev-ready handoff maturity landed here.</p></div>
+      <div class="ver"><span class="rev">3</span><span class="vn">V3</span><h3>Multi-brand</h3><p>Semantic theming so one component set could wear many bank skins.</p></div>
+      <div class="ver"><span class="rev">4</span><span class="vn">V4</span><h3>Blocks + patterns</h3><p>Full page-level assemblies. Login, 2FA, dashboards, ready to compose.</p></div>
+    </div>
+    <!-- Version progression shown as the cards above. Optional horizontal timeline SVG saved at diagrams/timeline.svg if wanted later. -->
+  </div>
+</section>
+
+<!-- ================= THEMING ENGINE (CENTERPIECE) ================= -->
+<section id="engine" class="band">
+  <div class="container">
+    <div class="section-eyebrow">The theming engine · centerpiece</div>
+    <h2>The multi-tenant trick, then the tool that productized it.</h2>
+    <div class="content" style="margin:0">
+      <p class="lede" style="color:var(--ink-200)">The components never know a bank's color. They only know an intent, "primary action", "danger", "focus". Each bank supplies its own answer. That is how one component set skins 20 to 25 brands.</p>
+    </div>
+
+    <figure id="diagram-tokens" style="margin:40px 0 24px">
+<svg id="dsg1" viewBox="0 0 900 700" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="dsg1-t">
+  <title id="dsg1-t">Three-tier token architecture</title>
+  <desc>Primitives feed semantic tokens, which feed component tokens. Components consume semantic tokens, never primitives.</desc>
+  <style>
+    #dsg1 .ey{fill:#7B8794;font-size:12px;letter-spacing:1.4px;font-weight:600}
+    #dsg1 .h{fill:#1F2933;font-size:19px;font-weight:600}
+    #dsg1 .t{fill:#1F2933;font-size:17px;font-weight:600}
+    #dsg1 .tl{fill:#F5F7FA;font-size:19px;font-weight:600}
+    #dsg1 .s{fill:#52606D;font-size:13px}
+    #dsg1 .sl{fill:#9AA5B1;font-size:13px}
+    #dsg1 .m{font-family:'SF Mono','JetBrains Mono',monospace;font-size:12.5px;fill:#52606D}
+    #dsg1 .mv{font-family:'SF Mono','JetBrains Mono',monospace;font-size:12px;fill:#7B8794}
+    #dsg1 .md{font-family:'SF Mono','JetBrains Mono',monospace;font-size:12px;fill:#7B8794}
+    #dsg1 .cap{fill:#E4E7EB;font-size:14px}
+    #dsg1 .card{fill:#FFFFFF;stroke:#CBD2D9;stroke-width:1.25}
+    #dsg1 .chip{fill:#F5F7FA;stroke:#E4E7EB;stroke-width:1}
+    #dsg1 .chipd{fill:#0C1116;stroke:#52606D;stroke-width:1}
+    #dsg1 .ln{stroke:#9AA5B1;stroke-width:1.5;fill:none}
+    #dsg1 .pill{fill:none;stroke:#52606D;stroke-width:1}
+  </style>
+  <defs>
+    <marker id="dsg1-ah" markerWidth="10" markerHeight="10" refX="5.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#7B8794"/></marker>
+  </defs>
+  <rect x="2" y="2" width="896" height="696" rx="16" fill="#F5F7FA" stroke="#E4E7EB"/>
+  <text x="48" y="52" class="ey">TOKEN ARCHITECTURE</text>
+  <text x="48" y="80" class="h">Three tiers, one direction of flow</text>
+  <rect x="48" y="98" width="804" height="130" rx="10" class="card"/>
+  <text x="76" y="134" class="ey">01 · PRIMITIVES</text>
+  <text x="76" y="160" class="t">Raw values</text>
+  <text x="76" y="184" class="s">Palette, spacing, radii.</text>
+  <text x="76" y="202" class="s">Context-free. No meaning attached.</text>
+  <rect x="430" y="124" width="188" height="34" rx="6" class="chip"/>
+  <rect x="440" y="133" width="16" height="16" rx="3" fill="#0C1116"/>
+  <text x="466" y="146" class="m">gray/900</text>
+  <text x="606" y="146" text-anchor="end" class="mv">#0C1116</text>
+  <rect x="634" y="124" width="188" height="34" rx="6" class="chip"/>
+  <text x="648" y="146" class="m">space/4</text>
+  <text x="808" y="146" text-anchor="end" class="mv">16px</text>
+  <rect x="430" y="166" width="188" height="34" rx="6" class="chip"/>
+  <rect x="440" y="175" width="16" height="16" rx="3" fill="#7B8794"/>
+  <text x="466" y="188" class="m">gray/500</text>
+  <text x="606" y="188" text-anchor="end" class="mv">#7B8794</text>
+  <rect x="634" y="166" width="188" height="34" rx="6" class="chip"/>
+  <text x="648" y="188" class="m">radius/2</text>
+  <text x="808" y="188" text-anchor="end" class="mv">8px</text>
+  <line x1="450" y1="232" x2="450" y2="262" class="ln" marker-end="url(#dsg1-ah)"/>
+  <text x="466" y="252" class="md">feeds</text>
+  <rect x="48" y="268" width="804" height="158" rx="10" fill="#1F2933"/>
+  <rect x="48" y="268" width="5" height="158" rx="2.5" fill="#9AA5B1"/>
+  <text x="76" y="302" class="ey" fill="#9AA5B1">02 · SEMANTIC TOKENS</text>
+  <rect x="256" y="288" width="150" height="22" rx="11" class="pill"/>
+  <text x="331" y="303" text-anchor="middle" class="md" fill="#CBD2D9">THE THEMING LAYER</text>
+  <text x="76" y="332" class="tl">Intent, not value</text>
+  <text x="76" y="358" class="sl">Maps meaning onto primitives. Swap this layer to re-theme the whole system.</text>
+  <rect x="76" y="380" width="234" height="30" rx="6" class="chipd"/>
+  <text x="90" y="400" font-family="'SF Mono','JetBrains Mono',monospace" font-size="10.5px"><tspan fill="#CBD2D9">color/action/primary</tspan><tspan fill="#7B8794">  →  gray/900</tspan></text>
+  <rect x="335" y="380" width="234" height="30" rx="6" class="chipd"/>
+  <text x="349" y="400" font-family="'SF Mono','JetBrains Mono',monospace" font-size="10.5px"><tspan fill="#CBD2D9">color/feedback/danger</tspan><tspan fill="#7B8794">  →  gray/700</tspan></text>
+  <rect x="594" y="380" width="234" height="30" rx="6" class="chipd"/>
+  <text x="608" y="400" font-family="'SF Mono','JetBrains Mono',monospace" font-size="10.5px"><tspan fill="#CBD2D9">color/surface/raised</tspan><tspan fill="#7B8794">  →  gray/50</tspan></text>
+  <line x1="450" y1="430" x2="450" y2="462" class="ln" marker-end="url(#dsg1-ah)"/>
+  <text x="466" y="450" class="md">feeds</text>
+  <rect x="48" y="466" width="804" height="130" rx="10" class="card"/>
+  <text x="76" y="500" class="ey">03 · COMPONENT TOKENS</text>
+  <text x="76" y="526" class="t">Local contract</text>
+  <text x="76" y="550" class="s">Each component reads semantic</text>
+  <text x="76" y="568" class="s">tokens, never raw primitives.</text>
+  <rect x="430" y="482" width="398" height="30" rx="6" class="chip"/>
+  <text x="444" y="502" font-family="'SF Mono','JetBrains Mono',monospace" font-size="11px"><tspan fill="#52606D">button/primary/background</tspan><tspan fill="#9AA5B1">  →  color/action/primary</tspan></text>
+  <rect x="430" y="518" width="398" height="30" rx="6" class="chip"/>
+  <text x="444" y="538" font-family="'SF Mono','JetBrains Mono',monospace" font-size="11px"><tspan fill="#52606D">button/primary/label</tspan><tspan fill="#9AA5B1">  →  color/text/on-action</tspan></text>
+  <rect x="430" y="554" width="398" height="30" rx="6" class="chip"/>
+  <text x="444" y="574" font-family="'SF Mono','JetBrains Mono',monospace" font-size="11px"><tspan fill="#52606D">alert/danger/border</tspan><tspan fill="#9AA5B1">  →  color/feedback/danger</tspan></text>
+  <rect x="48" y="612" width="804" height="48" rx="10" fill="#0C1116"/>
+  <rect x="72" y="625" width="56" height="22" rx="5" class="pill"/>
+  <text x="100" y="640" text-anchor="middle" class="md" fill="#9AA5B1">RULE</text>
+  <text x="146" y="641" class="cap">Components consume semantic tokens, never primitives.</text>
+</svg>
+      <figcaption>The three-tier token model. Theming happens in the semantic layer, so a rebrand is a token swap, not a rewrite.</figcaption>
+    </figure>
+
+    <figure id="diagram-brandswap" style="margin:24px 0 8px">
+<svg id="dsg2" viewBox="0 0 900 560" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="dsg2-t">
+  <title id="dsg2-t">Multi-tenant brand swap</title>
+  <desc>Swappable primitive sets per bank brand feed one shared semantic layer, which maps into a single shared component set.</desc>
+  <style>
+    #dsg2 .ey{fill:#7B8794;font-size:12px;letter-spacing:1.4px;font-weight:600}
+    #dsg2 .col{fill:#7B8794;font-size:11px;letter-spacing:1.2px;font-weight:600}
+    #dsg2 .h{fill:#1F2933;font-size:19px;font-weight:600}
+    #dsg2 .t{fill:#1F2933;font-size:15px;font-weight:600}
+    #dsg2 .tl{fill:#F5F7FA;font-size:16px;font-weight:600}
+    #dsg2 .s{fill:#52606D;font-size:12px}
+    #dsg2 .sl{fill:#9AA5B1;font-size:12px}
+    #dsg2 .ml{font-family:'SF Mono','JetBrains Mono',monospace;font-size:11.5px;fill:#CBD2D9}
+    #dsg2 .md{font-family:'SF Mono','JetBrains Mono',monospace;font-size:11px;fill:#7B8794}
+    #dsg2 .cap{fill:#E4E7EB;font-size:14px}
+    #dsg2 .card{fill:#FFFFFF;stroke:#CBD2D9;stroke-width:1.25}
+    #dsg2 .ln{stroke:#9AA5B1;stroke-width:1.5;fill:none}
+    #dsg2 .lnb{stroke:#7B8794;stroke-width:2;fill:none}
+    #dsg2 .pill{fill:none;stroke:#52606D;stroke-width:1}
+  </style>
+  <defs>
+    <marker id="dsg2-ah" markerWidth="10" markerHeight="10" refX="5.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#7B8794"/></marker>
+  </defs>
+  <rect x="2" y="2" width="896" height="556" rx="16" fill="#F5F7FA" stroke="#E4E7EB"/>
+  <text x="48" y="50" class="ey">MULTI-TENANT THEMING</text>
+  <text x="48" y="78" class="h">One component set, many bank brands</text>
+  <text x="48" y="112" class="col">PRIMITIVES · PER TENANT</text>
+  <text x="445" y="112" text-anchor="middle" class="col">SEMANTIC · SWAP POINT</text>
+  <text x="746" y="112" text-anchor="middle" class="col">COMPONENTS · SHARED</text>
+  <rect x="48" y="128" width="202" height="70" rx="9" class="card"/>
+  <rect x="48" y="128" width="5" height="70" rx="2.5" fill="#1F2933"/>
+  <text x="70" y="158" class="t">Brand A</text>
+  <text x="70" y="178" class="s">Primitive set · loaded</text>
+  <rect x="192" y="146" width="14" height="14" rx="3" fill="#0C1116"/><rect x="210" y="146" width="14" height="14" rx="3" fill="#52606D"/><rect x="228" y="146" width="14" height="14" rx="3" fill="#CBD2D9"/>
+  <rect x="48" y="212" width="202" height="70" rx="9" class="card"/>
+  <text x="70" y="242" class="t">Brand B</text>
+  <text x="70" y="262" class="s">Primitive set</text>
+  <rect x="192" y="230" width="14" height="14" rx="3" fill="#1F2933"/><rect x="210" y="230" width="14" height="14" rx="3" fill="#7B8794"/><rect x="228" y="230" width="14" height="14" rx="3" fill="#E4E7EB"/>
+  <rect x="48" y="296" width="202" height="70" rx="9" class="card"/>
+  <text x="70" y="326" class="t">Brand C</text>
+  <text x="70" y="346" class="s">Primitive set</text>
+  <rect x="192" y="314" width="14" height="14" rx="3" fill="#52606D"/><rect x="210" y="314" width="14" height="14" rx="3" fill="#9AA5B1"/><rect x="228" y="314" width="14" height="14" rx="3" fill="#F5F7FA" stroke="#CBD2D9"/>
+  <rect x="48" y="380" width="202" height="70" rx="9" fill="#F5F7FA" stroke="#CBD2D9" stroke-dasharray="4 4"/>
+  <text x="70" y="418" class="s" fill="#7B8794">…and 20+ more brands</text>
+  <line x1="250" y1="163" x2="324" y2="230" class="ln" marker-end="url(#dsg2-ah)"/>
+  <line x1="250" y1="247" x2="324" y2="270" class="ln" marker-end="url(#dsg2-ah)"/>
+  <line x1="250" y1="331" x2="324" y2="310" class="ln" marker-end="url(#dsg2-ah)"/>
+  <line x1="250" y1="415" x2="324" y2="350" class="ln" marker-end="url(#dsg2-ah)"/>
+  <rect x="330" y="128" width="230" height="322" rx="10" fill="#1F2933"/>
+  <text x="354" y="166" class="ey" fill="#9AA5B1">SEMANTIC LAYER</text>
+  <text x="354" y="192" class="tl">The swap point</text>
+  <text x="354" y="214" class="sl">Intent tokens re-point here.</text>
+  <rect x="354" y="234" width="182" height="30" rx="6" fill="#0C1116" stroke="#52606D"/><text x="368" y="253" class="ml">color/action/primary</text>
+  <rect x="354" y="270" width="182" height="30" rx="6" fill="#0C1116" stroke="#52606D"/><text x="368" y="289" class="ml">color/surface</text>
+  <rect x="354" y="306" width="182" height="30" rx="6" fill="#0C1116" stroke="#52606D"/><text x="368" y="325" class="ml">color/text/default</text>
+  <rect x="354" y="342" width="182" height="30" rx="6" fill="#0C1116" stroke="#52606D"/><text x="368" y="361" class="ml">color/feedback/danger</text>
+  <text x="354" y="404" class="sl">Swap here, not in components.</text>
+  <line x1="560" y1="289" x2="634" y2="289" class="lnb" marker-end="url(#dsg2-ah)"/>
+  <text x="597" y="281" text-anchor="middle" class="md">renders</text>
+  <rect x="640" y="128" width="212" height="322" rx="10" class="card"/>
+  <text x="664" y="166" class="ey">SHARED COMPONENTS</text>
+  <text x="664" y="192" class="t">One library, all tenants</text>
+  <rect x="664" y="214" width="120" height="34" rx="8" fill="#1F2933"/><text x="724" y="236" text-anchor="middle" fill="#F5F7FA" font-size="12.5px" font-weight="600">Primary</text>
+  <rect x="664" y="258" width="120" height="34" rx="8" fill="#FFFFFF" stroke="#CBD2D9"/><text x="724" y="280" text-anchor="middle" fill="#52606D" font-size="12.5px" font-weight="600">Secondary</text>
+  <rect x="664" y="302" width="164" height="34" rx="8" fill="#F5F7FA" stroke="#CBD2D9"/><text x="678" y="324" fill="#9AA5B1" font-size="12px">Input field</text>
+  <rect x="664" y="346" width="164" height="64" rx="8" fill="#F5F7FA" stroke="#CBD2D9"/><rect x="678" y="362" width="90" height="8" rx="4" fill="#CBD2D9"/><rect x="678" y="378" width="130" height="6" rx="3" fill="#E4E7EB"/><rect x="678" y="390" width="110" height="6" rx="3" fill="#E4E7EB"/>
+  <rect x="48" y="496" width="804" height="44" rx="10" fill="#0C1116"/>
+  <text x="450" y="523" text-anchor="middle" class="cap">One component set. 20 to 25 bank brands. The swap happens in the semantic layer.</text>
+</svg>
+    </figure>
+
+    <div class="content" style="margin:0">
+      <h3 style="color:var(--white);margin-top:var(--s-7)">The slow way, first</h3>
+      <p>The company had not bought Figma Professional, so brand swaps were manual: create the colors, map them to variables, remove one bank's mode, add the next, apply, publish. Two to three days per demo, about two of them design time alone.</p>
+
+      <h3 style="color:var(--white);margin-top:var(--s-6)">The algorithm</h3>
+      <p>I built a color-mapping algorithm with a developer. Input one brand color, it generates eight shades and sixteen named ranges, illustration, action, border, focus and the rest, each contrast-ratio checked and auto-adjusted. Brand swaps dropped to under ten minutes.</p>
+
+      <h3 style="color:var(--white);margin-top:var(--s-6)">Then AI, then a product</h3>
+      <p>I wrapped the same logic in a Claude-built pipeline: feed it a bank name or a logo, it fetches, vets, checks contrast and returns a full palette in under five minutes. Then I turned the whole capability into an internal tool.</p>
+
+      <div class="pullquote">Spectrum is a semantic-token remapping engine with a UI. It generates a brand's primitives, re-points the aliases, and renders sample screens.</div>
+    </div>
+
+    <!-- Spectrum showcase -->
+    <div class="grid-2">
+      <div class="ph tall dark">
+        <span class="tag">FIG 05 · spectrum</span>
+        <span class="ph-title">Consumer self-theming</span>
+        <span class="ph-note">A customer uploads a logo, picks a palette, the payment SDK re-themes live.</span>
+      </div>
+      <div class="ph tall dark">
+        <span class="tag">FIG 06 · spectrum</span>
+        <span class="ph-title">Admin white-label + dashboards</span>
+        <span class="ph-note">Bank admin inputs brand, gets sample screens, button-shape controls, and 7 to 8 dashboard layout variants.</span>
+      </div>
+    </div>
+    <figure id="diagram-spectrum" style="margin:32px 0 8px">
+<svg id="dsg5" viewBox="0 0 900 420" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="dsg5-t">
+  <title id="dsg5-t">Spectrum theming engine pipeline</title>
+  <desc>Input a logo and brand color; a color-mapping algorithm produces eight shades across sixteen named, contrast-checked ranges; semantic tokens are remapped; output is a re-themed SDK, sample screens, and dashboard variants.</desc>
+  <style>
+    #dsg5 .ey{fill:#7B8794;font-size:12px;letter-spacing:1.4px;font-weight:600}
+    #dsg5 .ceb{fill:#7B8794;font-size:10.5px;letter-spacing:1.1px;font-weight:600}
+    #dsg5 .h{fill:#1F2933;font-size:19px;font-weight:600}
+    #dsg5 .t{fill:#1F2933;font-size:14px;font-weight:600}
+    #dsg5 .tl{fill:#F5F7FA;font-size:15px;font-weight:600}
+    #dsg5 .s{fill:#52606D;font-size:11.5px}
+    #dsg5 .sl{fill:#9AA5B1;font-size:11px}
+    #dsg5 .m{font-family:'SF Mono','JetBrains Mono',monospace;font-size:11px;fill:#52606D}
+    #dsg5 .md{font-family:'SF Mono','JetBrains Mono',monospace;font-size:11px;fill:#7B8794}
+    #dsg5 .cap{fill:#E4E7EB;font-size:14px}
+    #dsg5 .card{fill:#FFFFFF;stroke:#CBD2D9;stroke-width:1.25}
+    #dsg5 .lnb{stroke:#7B8794;stroke-width:2;fill:none}
+  </style>
+  <defs>
+    <marker id="dsg5-ah" markerWidth="10" markerHeight="10" refX="5.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#7B8794"/></marker>
+  </defs>
+  <rect x="2" y="2" width="896" height="416" rx="16" fill="#F5F7FA" stroke="#E4E7EB"/>
+  <text x="48" y="44" class="ey">SPECTRUM · THEMING ENGINE</text>
+  <text x="48" y="72" class="h">Input a brand, output a themed product</text>
+  <rect x="48" y="132" width="150" height="180" rx="10" class="card"/>
+  <text x="68" y="162" class="ceb">INPUT</text>
+  <rect x="68" y="176" width="44" height="44" rx="9" fill="#1F2933"/><path d="M82 198 l8 -8 l8 8 l-8 8 z" fill="#F5F7FA"/>
+  <text x="122" y="194" class="s">Logo</text>
+  <text x="122" y="210" class="sl">mark + wordmark</text>
+  <rect x="68" y="236" width="24" height="24" rx="5" fill="#52606D"/>
+  <text x="102" y="248" class="s">Brand color</text>
+  <text x="102" y="264" class="md">#______</text>
+  <text x="68" y="296" class="sl">one seed value</text>
+  <line x1="198" y1="222" x2="228" y2="222" class="lnb" marker-end="url(#dsg5-ah)"/>
+  <text x="213" y="248" text-anchor="middle" class="md">brand in</text>
+  <rect x="234" y="120" width="238" height="204" rx="10" fill="#1F2933"/>
+  <rect x="256" y="138" width="70" height="22" rx="11" fill="none" stroke="#52606D"/>
+  <text x="291" y="153" text-anchor="middle" class="md" fill="#CBD2D9">ENGINE</text>
+  <text x="256" y="188" class="tl">Color-mapping algorithm</text>
+  <rect x="256" y="204" width="20" height="18" rx="2" fill="#F5F7FA" stroke="#52606D"/>
+  <rect x="279" y="204" width="20" height="18" rx="2" fill="#E4E7EB" stroke="#52606D"/>
+  <rect x="302" y="204" width="20" height="18" rx="2" fill="#CBD2D9" stroke="#52606D"/>
+  <rect x="325" y="204" width="20" height="18" rx="2" fill="#9AA5B1" stroke="#52606D"/>
+  <rect x="348" y="204" width="20" height="18" rx="2" fill="#7B8794" stroke="#52606D"/>
+  <rect x="371" y="204" width="20" height="18" rx="2" fill="#52606D" stroke="#52606D"/>
+  <rect x="394" y="204" width="20" height="18" rx="2" fill="#1F2933" stroke="#52606D"/>
+  <rect x="417" y="204" width="20" height="18" rx="2" fill="#0C1116" stroke="#52606D"/>
+  <text x="256" y="240" class="sl">8 shades per range</text>
+  <rect x="256" y="252" width="180" height="26" rx="6" fill="#0C1116" stroke="#52606D"/><text x="270" y="269" class="md" fill="#CBD2D9">16 named ranges</text>
+  <rect x="256" y="284" width="180" height="26" rx="6" fill="#0C1116" stroke="#52606D"/><text x="270" y="301" class="md" fill="#CBD2D9">contrast-checked · WCAG</text>
+  <line x1="472" y1="222" x2="502" y2="222" class="lnb" marker-end="url(#dsg5-ah)"/>
+  <rect x="508" y="132" width="150" height="180" rx="10" class="card"/>
+  <text x="528" y="162" class="ceb">SEMANTIC REMAP</text>
+  <text x="528" y="184" class="t">Tokens re-point</text>
+  <text x="528" y="210" class="m">action → shade/600</text>
+  <text x="528" y="232" class="m">surface → shade/50</text>
+  <text x="528" y="254" class="m">text → shade/900</text>
+  <text x="528" y="276" class="m">danger → shade/500</text>
+  <line x1="658" y1="222" x2="688" y2="222" class="lnb" marker-end="url(#dsg5-ah)"/>
+  <text x="673" y="248" text-anchor="middle" class="md">product out</text>
+  <rect x="694" y="132" width="158" height="180" rx="10" class="card"/>
+  <text x="714" y="162" class="ceb">OUTPUT</text>
+  <rect x="714" y="176" width="16" height="16" rx="3" fill="#1F2933"/><text x="740" y="189" class="s">SDK, re-themed</text>
+  <rect x="714" y="204" width="16" height="16" rx="3" fill="#52606D"/><text x="740" y="217" class="s">Sample screens</text>
+  <rect x="714" y="232" width="16" height="16" rx="3" fill="#7B8794"/><text x="740" y="245" class="s">Dashboard variants</text>
+  <text x="714" y="288" class="sl">a themed product,</text>
+  <text x="714" y="304" class="sl">not a manual re-skin</text>
+  <rect x="48" y="352" width="804" height="44" rx="10" fill="#0C1116"/>
+  <text x="450" y="379" text-anchor="middle" class="cap">One brand in. A themed SDK, sample screens, and dashboards out. Theming, productized.</text>
+</svg>
+      <figcaption>Spectrum, end to end. The same algorithm that runs in the AI pipeline, wrapped in a product surface.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= GOVERNANCE ================= -->
+<section id="governance">
+  <div class="container">
+    <div class="section-eyebrow">Governance &amp; the principal team</div>
+    <h2>Centralized quality, without becoming the bottleneck.</h2>
+    <p class="lede" style="margin-bottom:var(--s-5)">A core principal team owned the bar. Everyone else could request, contribute and ship, inside a process that guaranteed a two-hour response and a real review.</p>
+
+    <figure id="diagram-governance" style="margin:32px 0 8px">
+<svg id="dsg3" viewBox="0 0 900 520" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="dsg3-t">
+  <title id="dsg3-t">Governance model: hub and spoke with request flow</title>
+  <desc>A central Core design-system team acts as the quality gate for product squads, BillDesk teams, external bank teams, and third-party vendors. A six-step request flow runs from request to publish.</desc>
+  <style>
+    #dsg3 .ey{fill:#7B8794;font-size:12px;letter-spacing:1.4px;font-weight:600}
+    #dsg3 .h{fill:#1F2933;font-size:19px;font-weight:600}
+    #dsg3 .t{fill:#1F2933;font-size:14px;font-weight:600}
+    #dsg3 .tl{fill:#F5F7FA;font-size:15px;font-weight:600}
+    #dsg3 .ts{fill:#1F2933;font-size:12.5px;font-weight:600}
+    #dsg3 .s{fill:#52606D;font-size:11px}
+    #dsg3 .sl{fill:#9AA5B1;font-size:11.5px}
+    #dsg3 .md{font-family:'SF Mono','JetBrains Mono',monospace;font-size:11px;fill:#7B8794}
+    #dsg3 .card{fill:#FFFFFF;stroke:#CBD2D9;stroke-width:1.25}
+    #dsg3 .ln{stroke:#9AA5B1;stroke-width:1.5;fill:none}
+    #dsg3 .spoke{stroke:#CBD2D9;stroke-width:1.5;fill:none}
+  </style>
+  <defs>
+    <marker id="dsg3-ah" markerWidth="10" markerHeight="10" refX="5.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#7B8794"/></marker>
+  </defs>
+  <rect x="2" y="2" width="896" height="516" rx="16" fill="#F5F7FA" stroke="#E4E7EB"/>
+  <text x="48" y="42" class="ey">GOVERNANCE MODEL</text>
+  <text x="48" y="70" class="h">Hub and spoke, one quality gate</text>
+  <line x1="450" y1="190" x2="210" y2="128" class="spoke"/>
+  <line x1="450" y1="190" x2="690" y2="128" class="spoke"/>
+  <line x1="450" y1="190" x2="210" y2="252" class="spoke"/>
+  <line x1="450" y1="190" x2="690" y2="252" class="spoke"/>
+  <rect x="120" y="104" width="180" height="48" rx="9" class="card"/>
+  <text x="210" y="126" text-anchor="middle" class="ts">Product squads</text>
+  <text x="210" y="142" text-anchor="middle" class="s">in-house</text>
+  <rect x="600" y="104" width="180" height="48" rx="9" class="card"/>
+  <text x="690" y="126" text-anchor="middle" class="ts">BillDesk teams</text>
+  <text x="690" y="142" text-anchor="middle" class="s">platform</text>
+  <rect x="120" y="228" width="180" height="48" rx="9" class="card"/>
+  <text x="210" y="250" text-anchor="middle" class="ts">External bank teams</text>
+  <text x="210" y="266" text-anchor="middle" class="s">20 to 25 brands</text>
+  <rect x="600" y="228" width="180" height="48" rx="9" class="card"/>
+  <text x="690" y="250" text-anchor="middle" class="ts">Third-party vendors</text>
+  <text x="690" y="266" text-anchor="middle" class="s">integrators</text>
+  <rect x="350" y="150" width="200" height="80" rx="12" fill="#1F2933"/>
+  <text x="450" y="184" text-anchor="middle" class="tl">Core / Principal DS</text>
+  <text x="450" y="208" text-anchor="middle" class="sl">The quality gate</text>
+  <text x="450" y="304" text-anchor="middle" class="s" font-size="12px">Every team consumes the system. The Core team owns quality.</text>
+  <line x1="48" y1="332" x2="852" y2="332" stroke="#E4E7EB" stroke-width="1"/>
+  <text x="48" y="360" class="ey">REQUEST FLOW · FROM ASK TO PUBLISH</text>
+  <g>
+    <rect x="48" y="378" width="119" height="86" rx="8" class="card"/>
+    <text x="62" y="402" class="md">01</text>
+    <text x="62" y="424" class="ts">Request</text>
+    <text x="62" y="442" class="s">Teams channel</text>
+    <text x="62" y="456" class="s">2h SLA</text>
+    <rect x="185" y="378" width="119" height="86" rx="8" class="card"/>
+    <text x="199" y="402" class="md">02</text>
+    <text x="199" y="424" class="ts">Designer audit</text>
+    <text x="199" y="442" class="s">component +</text>
+    <text x="199" y="456" class="s">token check</text>
+    <rect x="322" y="378" width="119" height="86" rx="8" class="card"/>
+    <text x="336" y="402" class="md">03</text>
+    <text x="336" y="424" class="ts">Core review</text>
+    <text x="336" y="442" class="s">within a day</text>
+    <rect x="459" y="378" width="119" height="86" rx="8" class="card"/>
+    <text x="473" y="402" class="md">04</text>
+    <text x="473" y="424" class="ts">Approve /</text>
+    <text x="473" y="440" class="ts">Deprecate</text>
+    <text x="473" y="456" class="s">decision + why</text>
+    <rect x="596" y="378" width="119" height="86" rx="8" class="card"/>
+    <text x="610" y="402" class="md">05</text>
+    <text x="610" y="424" class="ts">Beta +</text>
+    <text x="610" y="440" class="ts">usability test</text>
+    <text x="610" y="456" class="s">real context</text>
+    <rect x="733" y="378" width="119" height="86" rx="8" fill="#1F2933"/>
+    <text x="747" y="402" class="md" fill="#9AA5B1">06</text>
+    <text x="747" y="424" class="tl" font-size="13px">Publish</text>
+    <text x="747" y="442" class="sl">versioned</text>
+    <text x="747" y="456" class="sl">release</text>
+  </g>
+  <line x1="167" y1="421" x2="185" y2="421" class="ln" marker-end="url(#dsg3-ah)"/>
+  <line x1="304" y1="421" x2="322" y2="421" class="ln" marker-end="url(#dsg3-ah)"/>
+  <line x1="441" y1="421" x2="459" y2="421" class="ln" marker-end="url(#dsg3-ah)"/>
+  <line x1="578" y1="421" x2="596" y2="421" class="ln" marker-end="url(#dsg3-ah)"/>
+  <line x1="715" y1="421" x2="733" y2="421" class="ln" marker-end="url(#dsg3-ah)"/>
+  <text x="450" y="496" text-anchor="middle" class="s" font-size="12px">Nothing ships to production without Core team review.</text>
+</svg>
+      <figcaption>Centralized quality gate with a federated request flow. Two-hour response, review within a day, beta before publish.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= IMPACT ================= -->
+<section id="impact" style="background:var(--paper-0);border-top:var(--line);border-bottom:var(--line)">
+  <div class="container">
+    <div class="section-eyebrow">Impact</div>
+    <h2>The system paid for itself in shipping speed.</h2>
+    <div class="bento impact-bento mt-6">
+      <div class="cell feature"><div class="val">9 / 10</div><div class="lab">Builder products fully migrated to the new system by July 2026.</div></div>
+      <div class="cell"><div class="val">~90%</div><div class="lab">Component reuse on internal tools: tables, forms, drawers, 2FA login, chips.</div></div>
+      <div class="cell"><div class="val">100%</div><div class="lab">Component reuse on two flagship products, change was color swap and flow only.</div></div>
+      <div class="cell"><div class="val">days → 1</div><div class="lab">A login screen that once took days now ships in about a day.</div></div>
+      <div class="cell"><div class="val">happy → full</div><div class="lab">Every block ships with empty, error and loading states, not just the happy path.</div></div>
+      <div class="cell feature"><div class="val">&lt; 10 min</div><div class="lab">A full brand swap, down from two to three days.</div></div>
+    </div>
+    <div class="callout mt-6">
+      <span class="clabel">The business outcome</span>
+      Faster bank demos and go-lives meant BillDesk kept assigning Hatio more front-end work. The design system did not just cut cost, it generated pipeline.
+    </div>
+  </div>
+</section>
+
+<!-- ================= COMPONENT DEEP-DIVE ================= -->
+<section id="deepdive">
+  <div class="container content">
+    <div class="section-eyebrow">Craft · one component, up close</div>
+    <h2>The login + 2FA block.</h2>
+    <p>A repeated, high-stakes surface in payments, so I built it myself as a complete block, not a screen. It is a single page-level assembly wired with component properties, variants, booleans, instance swaps, text and nested instances, so one block covers password entry, one-time-code and multi-factor flows. It carries its own empty, error and loading states, and adapts across light, dark and responsive modes without a second version.</p>
+    <p>That is why a login screen that once took days now takes about a day. A team drops in the block, re-points the tokens to their bank's mode, and every state, breakpoint and accessibility check comes with it. The hard, repeated work was solved once, at the block level, and reused everywhere after.</p>
+    <div class="ph wide mt-6">
+      <span class="tag">FIG 11 · deep-dive</span>
+      <span class="ph-title">Login + 2FA block, all states + variants</span>
+      <span class="ph-note">Rest / error / empty / loading / 2FA step, shown as a state matrix. The IC craft proof point.</span>
+      <span class="ph-dims">2400 × 1400</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= REFLECTION ================= -->
+<section class="reflection">
+  <div class="container content">
+    <div class="section-eyebrow">Reflection</div>
+    <h2>A system is never finished.</h2>
+    <p>A design system is a living organism. It grows with the products it serves, and the job is less "ship a library" than "hold a bar while the org moves faster around you." The deepest lesson still traces back to that first crypto product: design and development have to share one source of truth, or you have simply moved the inconsistency somewhere harder to see.</p>
+    <p>Because the architecture is built on semantic tokens, Arabic and right-to-left support is a natural next layer, not a rebuild. That is where I would take it next.</p>
+    <div class="kicker-line">A design system is not a library. It is leverage.</div>
+  </div>
+</section>
+
+<!-- ================= FOOTER ================= -->
+<footer class="foot">
+  <div class="container">
+    <span>CASE STUDY 01 / MULTI-TENANT DESIGN SYSTEM</span>
+    <span>GRAYSCALE v0 · BRANDING PHASE TO FOLLOW</span>
+  </div>
+</footer>
+
+</body>
+</html>
